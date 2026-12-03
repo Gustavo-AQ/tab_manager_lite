@@ -13,6 +13,7 @@ export async function getAllTabs() {
       pinned: !!t.pinned,
       muted: !!(t.mutedInfo && t.mutedInfo.muted),
       discarded: !!t.discarded,
+      lastAccessed: Number.isFinite(t.lastAccessed) ? t.lastAccessed : null,
       index: t.index,
     }))
     .sort((a, b) => a.windowId - b.windowId || a.index - b.index);
