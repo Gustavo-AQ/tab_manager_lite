@@ -14,10 +14,15 @@ import { createState, loadPrefs, savePrefs, idsInRange, decideEnterAction } from
 import { render, renderFooter, renderSessionsView, visibleTabIdsFor } from "./src/render.js";
 import { saveSession, listSessions, deleteSession, restoreSession } from "./src/sessions.js";
 import { mergeAllWindowsInto, moveTabsToNewWindow } from "./src/windows.js";
+import { TAB_TIME_PREFIX, getTabTiming, formatElapsed } from "./src/tabTiming.js";
 
 const state = createState();
 let allTabs = [];
 let sessions = [];
+let tabsById = new Map();
+let tabTimes = {};
+let loadingTabTimes = true;
+let tabReloadId = 0;
 
 const el = {
   search: document.getElementById("search"),
@@ -45,6 +50,86 @@ const el = {
   bulkMuteBtn: document.getElementById("bulkMuteBtn"),
   bulkDiscardBtn: document.getElementById("bulkDiscardBtn"),
 };
+
+const visibleTabTimes = new Set();
+const timingDate = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "medium",
+});
+let tabTimeTimer;
+
+function refreshTabTimes() {
+  if (document.hidden) return;
+  const now = Date.now();
+  for (const counter of visibleTabTimes) {
+    const row = counter.closest(".tab-row");
+    const tab = tabsById.get(Number(row.dataset.tabId));
+    const timing = getTabTiming(tab, tabTimes);
+    const text = timing ? timing.prefix + formatElapsed(timing.timestamp, now) : "—";
+    const detail = timing
+      ? `${timing.label}: ${timingDate.format(timing.timestamp)}`
+      : tab.discarded ? "Horário da suspensão indisponível" : "Horário indisponível";
+    const title = `${tab.title}\n${tab.url}\n${detail}`;
+    if (counter.textContent !== text) counter.textContent = text;
+    if (row.title !== title) row.title = title;
+  }
+}
+
+function syncTabTimeTimer() {
+  if (!document.hidden && visibleTabTimes.size) {
+    refreshTabTimes();
+    tabTimeTimer ??= setInterval(refreshTabTimes, 30_000);
+  } else {
+    clearInterval(tabTimeTimer);
+    tabTimeTimer = undefined;
+  }
+}
+
+const tabTimeObserver = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!el.list.contains(target)) continue;
+    if (isIntersecting) visibleTabTimes.add(target);
+    else visibleTabTimes.delete(target);
+  }
+  syncTabTimeTimer();
+}, { root: el.list });
+
+function observeTabTimes() {
+  tabTimeObserver.disconnect();
+  tabTimeObserver.takeRecords();
+  visibleTabTimes.clear();
+  syncTabTimeTimer();
+  if (state.viewMode === "grid") return;
+  for (const counter of el.list.querySelectorAll(".tab-time")) {
+    tabTimeObserver.observe(counter);
+  }
+}
+
+document.addEventListener("visibilitychange", syncTabTimeTimer);
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "session") return;
+  let changed = false;
+  for (const [key, { newValue }] of Object.entries(changes)) {
+    if (!key.startsWith(TAB_TIME_PREFIX)) continue;
+    // Keep removals during the initial read so its snapshot cannot restore them.
+    if (newValue === undefined && !loadingTabTimes) delete tabTimes[key];
+    else tabTimes[key] = newValue;
+    changed = true;
+  }
+  if (changed) refreshTabTimes();
+});
+
+async function loadTabTimes() {
+  const snapshot = await chrome.storage.session.get();
+  tabTimes = Object.fromEntries(
+    Object.entries({ ...snapshot, ...tabTimes }).filter(
+      ([key, value]) => key.startsWith(TAB_TIME_PREFIX) && value !== undefined
+    )
+  );
+  loadingTabTimes = false;
+  refreshTabTimes();
+}
 
 function applyViewMode() {
   el.list.classList.toggle("view-grid", state.viewMode === "grid");
@@ -90,6 +175,7 @@ function refreshUI() {
   } else {
     render(el.list, allTabs, state);
   }
+  observeTabTimes();
   renderFooter(
     {
       selectAllEl: el.selectAll,
@@ -106,10 +192,13 @@ function refreshUI() {
 }
 
 async function reloadTabs() {
-  allTabs = await getAllTabs();
-  const liveIds = new Set(allTabs.map((t) => t.id));
+  const reloadId = ++tabReloadId;
+  const tabs = await getAllTabs();
+  if (reloadId !== tabReloadId) return;
+  allTabs = tabs;
+  tabsById = new Map(tabs.map((tab) => [tab.id, tab]));
   for (const id of [...state.selected]) {
-    if (!liveIds.has(id)) state.selected.delete(id);
+    if (!tabsById.has(id)) state.selected.delete(id);
   }
   refreshUI();
 }
@@ -173,6 +262,7 @@ for (const btn of el.viewModeBtns) {
   btn.addEventListener("click", async () => {
     state.viewMode = btn.dataset.viewmode;
     applyViewMode();
+    observeTabTimes();
     await savePrefs(state);
   });
 }
@@ -364,6 +454,8 @@ el.bulkDiscardBtn.addEventListener("click", async () => {
 chrome.tabs.onRemoved.addListener(reloadTabs);
 chrome.tabs.onCreated.addListener(reloadTabs);
 chrome.tabs.onUpdated.addListener(reloadTabs);
+chrome.tabs.onActivated.addListener(reloadTabs);
+chrome.tabs.onReplaced.addListener(reloadTabs);
 
 if (new URLSearchParams(location.search).get("tab") === "true") {
   document.documentElement.classList.add("is-tab");
@@ -376,5 +468,5 @@ if (new URLSearchParams(location.search).get("tab") === "true") {
   applyViewMode();
   applyTheme();
   applyAppearancePrefs();
-  await reloadTabs();
+  await Promise.all([reloadTabs(), loadTabTimes()]);
 })();

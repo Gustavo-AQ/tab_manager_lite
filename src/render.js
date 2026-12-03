@@ -51,11 +51,14 @@ function tabRowHtml(tab, selected) {
         <div class="title">${discardedBadge}${escapeHtml(tab.title)}</div>
         <div class="url">${escapeHtml(tab.url)}</div>
       </div>
-      <div class="row-actions">
-        <button class="pin-tab-btn ${tab.pinned ? "active" : ""}" data-tab-id="${tab.id}" title="${tab.pinned ? "Desafixar" : "Fixar"}">${tab.pinned ? "📌" : "📍"}</button>
-        <button class="mute-tab-btn ${tab.muted ? "active" : ""}" data-tab-id="${tab.id}" title="${tab.muted ? "Reativar som" : "Silenciar"}">${tab.muted ? "🔇" : "🔈"}</button>
-        <button class="discard-tab-btn" data-tab-id="${tab.id}" title="${discardTitle}" ${discardDisabled ? "disabled" : ""}>💤</button>
-        <button class="close-tab-btn" data-tab-id="${tab.id}" title="Fechar aba">✕</button>
+      <div class="tab-row-end">
+        <span class="tab-time">—</span>
+        <div class="row-actions">
+          <button class="pin-tab-btn ${tab.pinned ? "active" : ""}" data-tab-id="${tab.id}" title="${tab.pinned ? "Desafixar" : "Fixar"}">${tab.pinned ? "📌" : "📍"}</button>
+          <button class="mute-tab-btn ${tab.muted ? "active" : ""}" data-tab-id="${tab.id}" title="${tab.muted ? "Reativar som" : "Silenciar"}">${tab.muted ? "🔇" : "🔈"}</button>
+          <button class="discard-tab-btn" data-tab-id="${tab.id}" title="${discardTitle}" ${discardDisabled ? "disabled" : ""}>💤</button>
+          <button class="close-tab-btn" data-tab-id="${tab.id}" title="Fechar aba">✕</button>
+        </div>
       </div>
     </div>`;
 }

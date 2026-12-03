@@ -4,6 +4,7 @@ import { computeAutoCloseIds } from "./src/duplicates.js";
 import { openAsOwnTab, openPopupFromMenu } from "./src/contextMenu.js";
 import { createState, loadPrefs } from "./src/state.js";
 import { computeBadgeText, applyTabLimit } from "./src/prefs.js";
+import { clearTabTiming, recordTabTiming } from "./src/tabTiming.js";
 
 let prefs = createState();
 
@@ -57,6 +58,9 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   await updateBadge();
 });
 chrome.tabs.onRemoved.addListener(updateBadge);
+chrome.tabs.onRemoved.addListener(clearTabTiming);
+chrome.tabs.onUpdated.addListener(recordTabTiming);
+chrome.tabs.onReplaced.addListener((_addedTabId, removedTabId) => clearTabTiming(removedTabId));
 chrome.tabs.onAttached.addListener(updateBadge);
 chrome.tabs.onDetached.addListener(updateBadge);
 chrome.runtime.onStartup.addListener(refreshPrefs);

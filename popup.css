@@ -282,15 +282,41 @@ html, body {
   font-size: 11px;
 }
 
+.tab-row-end {
+  display: grid;
+  flex-shrink: 0;
+  min-width: 64px;
+  align-items: center;
+}
+
+.tab-row-end > * {
+  grid-area: 1 / 1;
+}
+
+.tab-time {
+  justify-self: end;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .tab-row .row-actions {
   display: flex;
+  justify-content: end;
+  pointer-events: none;
   gap: 4px;
   opacity: 0;
   transition: opacity 120ms ease;
 }
 
-.tab-row:hover .row-actions {
+.tab-row:is(:hover, :has(.row-actions :focus)) .row-actions {
   opacity: 1;
+  pointer-events: auto;
+}
+
+html:not(.hide-action-buttons) .tab-row:is(:hover, :has(.row-actions :focus)) .tab-time {
+  visibility: hidden;
 }
 
 .tab-row .row-actions button {
@@ -411,7 +437,7 @@ html.is-tab body {
 
 #list.view-grid .tab-row .row-checkbox,
 #list.view-grid .tab-row .info .url,
-#list.view-grid .tab-row .row-actions {
+#list.view-grid .tab-row .tab-row-end {
   display: none;
 }
 
